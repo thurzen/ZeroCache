@@ -61,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.zerocache.CleanScope
+import id.zerocache.QUICK_RECENT_DAYS
 import id.zerocache.MainViewModel
 import id.zerocache.Permissions
 import id.zerocache.SortBy
@@ -82,7 +84,7 @@ fun MainScreen(vm: MainViewModel, perms: Permissions) {
     val progress by vm.progress.collectAsStateWithLifecycle()
     val records by vm.records.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.TURBO) }
-    var confirmHarsh by remember { mutableStateOf(false) }
+    var confirmHarsh by remember { mutableStateOf<CleanScope?>(null) }
     var showResult by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
@@ -122,7 +124,7 @@ fun MainScreen(vm: MainViewModel, perms: Permissions) {
             if (!perms.usage || !perms.accessibility) PermissionBanner(perms)
             when (tab) {
                 Tab.TURBO -> TurboTab(ui, vm, perms)
-                Tab.APPS -> AppsTab(ui, vm, onHarsh = { confirmHarsh = true })
+                Tab.APPS -> AppsTab(ui, vm, perms.usage, onHarsh = { confirmHarsh = it })
                 Tab.JUNK -> JunkTab(ui, vm, perms)
                 Tab.TOOLS -> ToolsTab(ui, vm, perms)
                 Tab.HISTORY -> HistoryTab(records, progress, onClear = vm::clearHistory)
@@ -130,21 +132,24 @@ fun MainScreen(vm: MainViewModel, perms: Permissions) {
         }
     }
 
-    if (confirmHarsh) {
-        val count = ui.visibleApps.count { it.cacheBytes > 0 || !perms.usage }
+    confirmHarsh?.let { scope ->
+        val count = vm.cacheTargets(scope).size
+        val quick = scope == CleanScope.QUICK
         AlertDialog(
-            onDismissRequest = { confirmHarsh = false },
-            title = { Text("HARSH CLEAN ALL?") },
+            onDismissRequest = { confirmHarsh = null },
+            title = { Text(if (quick) "⚡ BERSIH CEPAT?" else "🧹 BERSIH TOTAL?") },
             text = {
                 Text(
                     "• Hapus file sampah di penyimpanan${if (perms.files) "" else " (dilewati: izin file belum ada)"}\n" +
-                        "• Hapus cache $count aplikasi lewat Pengaturan\n" +
+                        "• Hapus cache $count aplikasi " +
+                        (if (quick) "yang dibuka $QUICK_RECENT_DAYS hari terakhir & cache-nya ≥20 MB\n" else "(semua yang punya cache)\n") +
                         (if (ui.forceStopFirst) "• Paksa berhenti tiap app sebelum dibersihkan\n" else "") +
+                        (if (!perms.usage) "\n⚠️ Akses penggunaan belum aktif, jadi semua app diproses.\n" else "") +
                         "\nJangan sentuh layar sampai selesai. Tekan STOP di bawah layar untuk berhenti.",
                 )
             },
-            confirmButton = { Button(onClick = { confirmHarsh = false; vm.harshCleanAll() }) { Text("Bersihkan") } },
-            dismissButton = { TextButton(onClick = { confirmHarsh = false }) { Text("Batal") } },
+            confirmButton = { Button(onClick = { confirmHarsh = null; vm.harshClean(scope) }) { Text("Bersihkan") } },
+            dismissButton = { TextButton(onClick = { confirmHarsh = null }) { Text("Batal") } },
         )
     }
 
@@ -203,15 +208,39 @@ private fun StorageCard(ui: UiState) {
 }
 
 @Composable
-private fun AppsTab(ui: UiState, vm: MainViewModel, onHarsh: () -> Unit) {
+private fun AppsTab(ui: UiState, vm: MainViewModel, usage: Boolean, onHarsh: (CleanScope) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { StorageCard(ui) }
         item {
+            val quick = ui.quickApps
             Button(
-                onClick = onHarsh,
+                onClick = { onHarsh(CleanScope.QUICK) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-            ) { Text("⚡ HARSH CLEAN ALL", fontSize = 20.sp, fontWeight = FontWeight.Black) }
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("⚡ BERSIH CEPAT", fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    Text(
+                        if (usage) "${quick.size} app baru dipakai · ${quick.sumOf { it.cacheBytes }.toReadableSize()} · harian"
+                        else "Butuh Akses penggunaan untuk memilih app",
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+        }
+        item {
+            val days = ui.daysSinceFull
+            OutlinedButton(onClick = { onHarsh(CleanScope.FULL) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("🧹 BERSIH TOTAL · ${ui.fullApps.size} app", fontWeight = FontWeight.Bold)
+                    Text(
+                        (if (days == null) "Belum pernah" else if (days == 0) "Terakhir hari ini" else "Terakhir $days hari lalu") +
+                            " · disarankan seminggu sekali",
+                        fontSize = 12.sp,
+                        color = if (ui.fullDue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {

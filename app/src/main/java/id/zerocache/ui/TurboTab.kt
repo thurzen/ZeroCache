@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.zerocache.CleanScope
 import id.zerocache.MainViewModel
 import id.zerocache.Permissions
 import id.zerocache.UiState
@@ -178,14 +179,15 @@ fun TurboTab(ui: UiState, vm: MainViewModel, perms: Permissions) {
         text = {
             Text(
                 "1. Hapus file sampah${if (perms.files) "" else " (dilewati: izin file belum ada)"}\n" +
-                    "2. Hapus cache semua app\n" +
-                    "3. Paksa berhenti app non-penting\n" +
+                    "2. Hapus cache: " + (if (ui.fullDue) "TOTAL ${vm.cacheTargets(CleanScope.FULL).size} app (sudah waktunya, seminggu sekali)"
+                        else "${vm.cacheTargets(CleanScope.QUICK).size} app yang baru dipakai & cache-nya besar") + "\n" +
+                    "3. Paksa berhenti app non-penting yang baru dipakai\n" +
                     "4. Batasi baterai ${if (ui.aggressiveRestrict) "SEMUA app non-penting" else "${ui.unused.size} app yang jarang dipakai"}\n" +
                     "5. Animasi 0.5x${if (ui.canSetAnimation) "" else " (dilewati: perlu izin ADB)"}\n\n" +
                     "Chat, bank, e-wallet, ojol, keyboard & launcher tidak disentuh. Jangan sentuh layar sampai selesai.",
             )
         },
-        confirmButton = { Button(onClick = { confirm = false; vm.fastestPhone() }) { Text("Gas!") } },
+        confirmButton = { Button(onClick = { confirm = false; vm.fastestPhone(if (ui.fullDue) CleanScope.FULL else CleanScope.QUICK) }) { Text("Gas!") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Batal") } },
     )
 }

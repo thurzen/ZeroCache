@@ -24,6 +24,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** QUICK = hanya app yang baru dipakai & cache-nya besar (harian). FULL = semua app (seminggu sekali). */
+enum class CleanScope { QUICK, FULL }
+
+const val QUICK_RECENT_DAYS = 3
+const val QUICK_MIN_CACHE = 20L * 1024 * 1024
+const val QUICK_MAX_APPS = 20
+const val FULL_EVERY_DAYS = 7
+
 enum class SortBy(val label: String) { CACHE("Cache"), DATA("Data"), TOTAL("Total") }
 
 data class UiState(
@@ -45,11 +53,26 @@ data class UiState(
     val canSetAnimation: Boolean = false,
     val aggressiveRestrict: Boolean = false,
     val uninstallQueue: List<String> = emptyList(),
+    /** Paket yang dibuka dalam [QUICK_RECENT_DAYS] hari terakhir (butuh Akses penggunaan). */
+    val recentPkgs: Set<String> = emptySet(),
+    /** Waktu Bersih Total terakhir, 0 = belum pernah. */
+    val lastFullClean: Long = 0L,
 ) {
     val visibleApps: List<AppEntry>
         get() = apps.filter { showSystem || !it.isSystem }.sortedByDescending {
             when (sortBy) { SortBy.CACHE -> it.cacheBytes; SortBy.DATA -> it.dataBytes; SortBy.TOTAL -> it.totalBytes }
         }
+    /** Target Bersih Cepat: baru dipakai, cache ≥20 MB, maksimal 20 app terbesar. */
+    val quickApps: List<AppEntry>
+        get() = apps.filter { (showSystem || !it.isSystem) && it.packageName in recentPkgs && it.cacheBytes >= QUICK_MIN_CACHE }
+            .sortedByDescending { it.cacheBytes }.take(QUICK_MAX_APPS)
+    /** Target Bersih Total: semua app yang punya cache. */
+    val fullApps: List<AppEntry>
+        get() = apps.filter { (showSystem || !it.isSystem) && it.cacheBytes > 0 }.sortedByDescending { it.cacheBytes }
+    /** Hari sejak Bersih Total terakhir, null = belum pernah. */
+    val daysSinceFull: Int?
+        get() = if (lastFullClean == 0L) null else ((System.currentTimeMillis() - lastFullClean) / 86_400_000L).toInt()
+    val fullDue: Boolean get() = (daysSinceFull ?: Int.MAX_VALUE) >= FULL_EVERY_DAYS
     val estimatedJunkBytes: Long get() = apps.filter { !it.isSystem }.sumOf { it.cacheBytes } + junk.sumOf { it.bytes }
 }
 
@@ -58,6 +81,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val scanner = StorageScanner(app)
     val booster = PhoneBooster(app)
     private val history = CleanHistory(app)
+    private val prefs = app.getSharedPreferences("ui", 0)
 
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
@@ -69,13 +93,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() = viewModelScope.launch {
         _ui.update { it.copy(loadingApps = true, summary = scanner.summary()) }
         val apps = scanner.scanApps()
-        val unused = if (scanner.hasUsageAccess()) booster.unusedApps(apps) else emptyList()
+        val usage = scanner.hasUsageAccess()
+        val unused = if (usage) booster.unusedApps(apps) else emptyList()
+        val cutoff = System.currentTimeMillis() - QUICK_RECENT_DAYS * 86_400_000L
+        val recent = if (usage) booster.lastUsedMap().filterValues { it >= cutoff }.keys else emptySet()
+        val lastFull = prefs.getLong("last_full_clean", 0L)
         val anim = booster.animationScale()
         _ui.update { s ->
             s.copy(
-                apps = apps, loadingApps = false, unused = unused, animScale = anim,
+                apps = apps, loadingApps = false, unused = unused, animScale = anim, recentPkgs = recent, lastFullClean = lastFull,
                 canSetAnimation = booster.canWriteSecureSettings(),
-                health = booster.health(s.summary, apps, s.junk.sumOf { it.bytes }, unused.size, anim),
+                health = booster.health(s.summary, apps, s.junk.sumOf { it.bytes }, unused.size, anim,
+                    daysSinceFull = if (lastFull == 0L) null else ((System.currentTimeMillis() - lastFull) / 86_400_000L).toInt()),
             )
         }
     }
@@ -118,25 +147,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun popUninstall() = _ui.update { it.copy(uninstallQueue = it.uninstallQueue.drop(1)) }
 
     /**
-     * FASTEST PHONE: hapus sampah → hapus cache semua app → paksa berhenti app non-penting →
-     * batasi baterai app yang tidak dipakai 30+ hari (atau semua non-penting kalau mode agresif) → animasi 0.5x.
+     * FASTEST PHONE: hapus sampah → hapus cache (Cepat, atau Total kalau sudah 7+ hari) →
+     * paksa berhenti app non-penting yang baru dipakai → batasi baterai app yang tidak dipakai 30+ hari
+     * (atau semua non-penting kalau mode agresif) → animasi 0.5x.
      */
-    fun fastestPhone() {
+    fun fastestPhone(scope: CleanScope) {
         val s = _ui.value
         val unusedPkgs = s.unused.mapTo(HashSet()) { it.app.packageName }
-        val measured = scanner.hasUsageAccess()
+        val clearPkgs = cacheTargets(scope).mapTo(HashSet()) { it.packageName }
         val targets = s.apps.filter { !it.isSystem }.sortedByDescending { it.cacheBytes }.mapNotNull { a ->
             val important = booster.isImportant(a.packageName)
-            val clear = !measured || a.cacheBytes > 0
+            val clear = a.packageName in clearPkgs
             val restrict = !important && (s.aggressiveRestrict || a.packageName in unusedPkgs)
-            val stop = !important
+            // App yang tidak dibuka beberapa hari biasanya memang tidak berjalan; tidak perlu dipaksa berhenti.
+            val stop = !important && a.packageName in s.recentPkgs
             if (!clear && !restrict && !stop) null else Target(a.packageName, a.label, clear, stop, restrict)
         }
-        runSession(targets, withJunk = true) {
+        val started = runSession(targets, withJunk = true) {
             if (booster.canWriteSecureSettings() && booster.animationScale() > 0.5f) {
                 booster.setAnimationScale(0.5f); CleanController.log("🎞 Animasi dipercepat ke 0.5x")
             }
         }
+        if (started && scope == CleanScope.FULL) markFullClean()
     }
 
     fun setShowSystem(v: Boolean) = _ui.update { it.copy(showSystem = v) }
@@ -156,22 +188,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun deleteJunkOnly() = runSession(targets = emptyList(), withJunk = true)
+    fun deleteJunkOnly() { runSession(targets = emptyList(), withJunk = true) }
 
-    /** HARSH CLEAN ALL: hapus file sampah, lalu hapus cache semua app (opsional paksa berhenti dulu). */
-    fun harshCleanAll() {
+    /** Daftar app yang cache-nya dihapus untuk mode ini. Tanpa Akses penggunaan ukuran cache tak terbaca, jadi semua app. */
+    fun cacheTargets(scope: CleanScope): List<AppEntry> {
         val s = _ui.value
-        val pool = s.apps.filter { s.showSystem || !it.isSystem }
-        val targets = if (scanner.hasUsageAccess()) pool.filter { it.cacheBytes > 0 }.sortedByDescending { it.cacheBytes } else pool
-        runSession(targets.map { Target(it.packageName, it.label, forceStop = s.forceStopFirst) }, withJunk = true)
+        if (!scanner.hasUsageAccess()) return s.apps.filter { s.showSystem || !it.isSystem }
+        return if (scope == CleanScope.QUICK) s.quickApps else s.fullApps
     }
 
-    fun cleanOne(app: AppEntry) = runSession(listOf(Target(app.packageName, app.label, forceStop = _ui.value.forceStopFirst)), withJunk = false)
+    private fun markFullClean() {
+        val now = System.currentTimeMillis()
+        prefs.edit().putLong("last_full_clean", now).apply()
+        _ui.update { it.copy(lastFullClean = now) }
+    }
 
-    private fun runSession(targets: List<Target>, withJunk: Boolean, after: () -> Unit = {}) {
-        if (CleanController.progress.value.running) return
+    /** Hapus file sampah, lalu hapus cache app sesuai mode (opsional paksa berhenti dulu). */
+    fun harshClean(scope: CleanScope) {
+        val s = _ui.value
+        val targets = cacheTargets(scope)
+        if (targets.isEmpty()) {
+            _ui.update { it.copy(message = "Tidak ada app yang baru dipakai dengan cache ≥20 MB. Sudah bersih!") }
+            if (scope == CleanScope.QUICK) deleteJunkOnly()
+            return
+        }
+        val started = runSession(targets.map { Target(it.packageName, it.label, forceStop = s.forceStopFirst) }, withJunk = true)
+        if (started && scope == CleanScope.FULL) markFullClean()
+    }
+
+    fun cleanOne(app: AppEntry) { runSession(listOf(Target(app.packageName, app.label, forceStop = _ui.value.forceStopFirst)), withJunk = false) }
+
+    /** @return false kalau sesi tidak dimulai (masih berjalan / Aksesibilitas mati). */
+    private fun runSession(targets: List<Target>, withJunk: Boolean, after: () -> Unit = {}): Boolean {
+        if (CleanController.progress.value.running) return false
         if (targets.isNotEmpty() && !HarshCleanerAccessibilityService.isEnabled) {
-            _ui.update { it.copy(message = "Nyalakan layanan Aksesibilitas ZeroCache dulu") }; return
+            _ui.update { it.copy(message = "Nyalakan layanan Aksesibilitas ZeroCache dulu") }; return false
         }
         cleanJob = viewModelScope.launch {
             val usedBefore = scanner.summary().usedBytes
@@ -196,5 +247,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             history.add(CleanRecord(System.currentTimeMillis(), freed, p.appsCleaned, files))
             refresh()
         }
+        return true
     }
 }

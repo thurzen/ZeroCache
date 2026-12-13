@@ -100,7 +100,7 @@ class PhoneBooster(private val context: Context) {
 
     data class Health(val score: Int, val tips: List<String>)
 
-    fun health(summary: StorageSummary?, apps: List<AppEntry>, junkBytes: Long, unusedCount: Int, animScale: Float?): Health {
+    fun health(summary: StorageSummary?, apps: List<AppEntry>, junkBytes: Long, unusedCount: Int, animScale: Float?, daysSinceFull: Int? = null): Health {
         var score = 100
         val tips = mutableListOf<String>()
         summary?.let {
@@ -113,6 +113,10 @@ class PhoneBooster(private val context: Context) {
         val cache = apps.filter { !it.isSystem }.sumOf { it.cacheBytes } + junkBytes
         val gb = cache / (1024.0 * 1024 * 1024)
         if (gb > 1) { score -= minOf(25, (gb * 6).toInt()); tips += "Cache & sampah ${cache.toReadableSize()}. Tekan FASTEST PHONE." }
+        if (daysSinceFull == null || daysSinceFull >= 7) {
+            score -= 5
+            tips += if (daysSinceFull == null) "Belum pernah Bersih Total. Lakukan seminggu sekali." else "Sudah $daysSinceFull hari sejak Bersih Total terakhir."
+        }
         if (unusedCount > 0) { score -= minOf(20, unusedCount * 2); tips += "$unusedCount aplikasi tidak dibuka 30+ hari. Uninstall atau batasi." }
         if (animScale == null || animScale >= 1f) { score -= 5; tips += "Animasi masih 1x. Ubah ke 0.5x supaya buka-tutup app terasa 2x lebih cepat." }
         return Health(score.coerceIn(0, 100), tips)

@@ -5,7 +5,7 @@ APK tidak meminta izin `INTERNET` / `ACCESS_NETWORK_STATE`, jadi Android memblok
 
 ## Fitur
 - **Turbo**: skor kesehatan HP, tombol FASTEST PHONE, animasi kilat, app jarang dipakai, file besar.
-- **Aplikasi**: urut cache/data/total, HARSH CLEAN ALL lewat Aksesibilitas, paksa berhenti opsional.
+- **Aplikasi**: urut cache/data/total, BERSIH CEPAT harian (hanya app yang dibuka 3 hari terakhir dengan cache ≥20 MB, maks 20 app) dan BERSIH TOTAL semua app (disarankan seminggu sekali, ada pengingat) lewat Aksesibilitas, paksa berhenti opsional.
 - **Sampah**: .cache, .tmp, .log, .exo, thumbnail, folder kosong, isi tempat sampah, installer .apk yang app-nya sudah terpasang,
   sisa app yang sudah di-uninstall (Android/data|obb|media kalau bisa dibaca, dan folder bernama paket di root).
 - **Alat**: duplikat persis (4 lapis sampai byte-per-byte), kompres foto JPEG (kualitas 90/80/70, batas resolusi opsional, EXIF & tanggal dipertahankan, tidak bisa dibatalkan), analisis penyimpanan per jenis & folder, kontrol aplikasi
@@ -27,7 +27,7 @@ app/src/main/
     │   ├── HarshCleanerAccessibilityService.kt   otomatisasi Paksa berhenti + Hapus cache, overlay STOP
     │   └── CleanController.kt          progres bersama (StateFlow) antara service dan UI
     └── ui/
-        ├── MainScreen.kt               tab Aplikasi / Sampah / Default / Riwayat, HARSH CLEAN ALL
+        ├── MainScreen.kt               tab Aplikasi / Sampah / Alat / Riwayat, Bersih Cepat & Total
         ├── OnboardingScreen.kt         panduan izin + penjelasan privasi
         ├── DefaultAppsTab.kt           aplikasi default per jenis aksi + tombol reset
         ├── PermissionIntents.kt
