@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZeroCache · Preview</title>
+<style>
+  :root{--bg:#0f1514;--surf:#1a2321;--card:#222e2b;--pri:#4db6ac;--pric:#124c46;--on:#e3ece9;--mut:#9fb2ad;--err:#ef5350}
+  @media (prefers-color-scheme: light){:root{--bg:#eef3f1;--surf:#fff;--card:#e4ece9;--pri:#00796b;--pric:#c4ece6;--on:#16201e;--mut:#4f625d;--err:#c62828}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Roboto,system-ui,sans-serif;background:var(--bg);color:var(--on);display:flex;gap:28px;flex-wrap:wrap;justify-content:center;padding:24px}
+  .phone{width:340px;height:700px;border-radius:36px;background:var(--surf);border:8px solid #000;overflow:hidden;display:flex;flex-direction:column;position:relative}
+  .cap{font-size:13px;color:var(--mut);text-align:center;margin-top:8px}
+  .top{padding:18px 18px 8px;font-size:22px;font-weight:700}
+  .body{flex:1;overflow:auto;padding:0 14px 14px;display:flex;flex-direction:column;gap:8px}
+  .card{background:var(--card);border-radius:14px;padding:12px 14px}
+  .row{display:flex;align-items:center;gap:8px}
+  .grow{flex:1;min-width:0}
+  .b{font-weight:700}.s{font-size:12px;color:var(--mut)}
+  .bar{height:10px;border-radius:5px;background:color-mix(in srgb,var(--pri) 25%,transparent);overflow:hidden;margin:6px 0}
+  .bar i{display:block;height:100%;background:var(--pri)}
+  button{font:inherit;border:0;border-radius:20px;padding:8px 14px;cursor:pointer}
+  .harsh{background:var(--err);color:#fff;font-size:19px;font-weight:900;padding:18px;border-radius:28px;width:100%}
+  .out{background:transparent;border:1px solid var(--mut);color:var(--pri);font-size:13px}
+  .tonal{background:var(--pric);color:var(--on)}
+  .chip{background:transparent;border:1px solid var(--mut);color:var(--on);font-size:12px;padding:5px 10px;border-radius:8px}
+  .chip.on{background:var(--pric);border-color:transparent}
+  .sw{width:44px;height:24px;border-radius:12px;background:var(--mut);position:relative;cursor:pointer;flex:none}
+  .sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
+  .sw.on{background:var(--pri)}.sw.on::after{left:23px}
+  .nav{display:flex;background:var(--card);padding:8px 0 12px}
+  .nav div{flex:1;text-align:center;font-size:11px;color:var(--mut);cursor:pointer}
+  .nav div b{display:block;font-size:18px;margin:0 auto 2px;width:52px;border-radius:14px;padding:2px 0}
+  .nav div.on{color:var(--on)}.nav div.on b{background:var(--pric)}
+  .tab{display:none}.tab.on{display:flex;flex-direction:column;gap:8px}
+  .scrim{position:absolute;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;padding:18px}
+  .dlg{background:var(--surf);border-radius:24px;padding:20px;width:100%}
+  .dlg h3{margin:0 0 10px}
+  .overlay{position:absolute;left:0;right:0;bottom:0;background:#121212e6;color:#fff;display:flex;align-items:center;padding:12px 12px 12px 16px;font-size:13px}
+  .settings{background:#fff;color:#111;flex:1;padding:18px;font-size:14px}
+  .settings .item{padding:14px 0;border-bottom:1px solid #eee}
+  .settings .btn{display:inline-block;margin-top:12px;padding:10px 16px;border-radius:20px;background:#e8f0fe;color:#1a56d6;font-weight:600;outline:3px solid #ff9800}
+</style>
+</head>
+<body>
+
+<!-- Alat (ala SD Maid) -->
+<div>
+<div class="phone">
+  <div class="top">⚡ ZeroCache</div>
+  <div class="body">
+    <div id="tmenu" class="tab on">
+      <div class="card" onclick="tool('x-dup')" style="cursor:pointer"><div class="b">🗂️ Duplikat persis</div><div class="s">File yang isinya sama byte-per-byte</div></div>
+      <div class="card" onclick="tool('x-cmp')" style="cursor:pointer"><div class="b">🗜️ Kompres foto</div><div class="s">Perkecil ukuran foto JPEG, tampilan nyaris sama</div></div>
+      <div class="card" onclick="tool('x-ana')" style="cursor:pointer"><div class="b">📊 Analisis penyimpanan</div><div class="s">Apa yang paling makan tempat</div></div>
+      <div class="card" onclick="tool('x-app')" style="cursor:pointer"><div class="b">📱 Kontrol aplikasi</div><div class="s">Urutkan, ekspor APK, uninstall, info</div></div>
+      <div class="card" onclick="tool('x-sch')" style="cursor:pointer"><div class="b">⏰ Jadwal otomatis</div><div class="s">Hapus sampah sendiri saat dicas</div></div>
+      <div class="card" onclick="tool('x-exc')" style="cursor:pointer"><div class="b">🛡️ Pengecualian</div><div class="s">Folder yang tidak boleh disentuh</div></div>
+      <div class="card"><div class="b">⭐ Aplikasi default</div><div class="s">Lihat & reset default</div></div>
+    </div>
+    <div id="x-dup" class="tab"><button class="chip" onclick="tool('tmenu')">← Alat</button>
+      <div class="s">Dicek 4 lapis: ukuran → hash awal → SHA-256 → byte-per-byte. File tertua disimpan.</div>
+      <div class="row"><button class="chip on">Semua file</button><button class="chip">Foto & video</button></div>
+      <button style="background:var(--err);color:#fff;align-self:flex-start">Hapus 47 (1.9 GB)</button>
+      <div class="card" style="font-size:12px"><b>✔ /DCIM/Camera/VID_0812.mp4</b><br>✖ /WhatsApp/Media/Video/VID-WA0031.mp4<br>✖ /Download/VID_0812 (1).mp4<br><span style="color:var(--pri)">820 MB × 3</span></div>
+      <div class="card" style="font-size:12px"><b>✔ /DCIM/Camera/IMG_2231.jpg</b><br>✖ /Pictures/Telegram/IMG_2231.jpg<br><span style="color:var(--pri)">4.1 MB × 2</span></div>
+    </div>
+    <div id="x-cmp" class="tab"><button class="chip" onclick="tool('tmenu')">← Alat</button>
+      <div class="s">Foto JPEG disimpan ulang dengan kualitas lebih rendah. Detail kecil hilang dan TIDAK bisa dikembalikan. Tanggal, lokasi &amp; info kamera tetap.</div>
+      <div class="b">Kualitas</div>
+      <div class="row"><button class="chip">Tinggi 90</button><button class="chip on">Seimbang 80</button><button class="chip">Hemat 70</button></div>
+      <div class="b">Resolusi maksimal</div>
+      <div class="row"><button class="chip on">Asli</button><button class="chip">4000px</button><button class="chip">2560px</button></div>
+      <div class="row"><button class="chip">Cari foto</button><button style="background:var(--err);color:#fff">Kompres 1.284</button></div>
+      <div class="s">1.284 foto ≥500 KB belum dikompres</div>
+      <div class="b" style="color:var(--pri)">Total 7.9 GB · perkiraan hemat ± 3.6 GB</div>
+      <div class="row" style="font-size:12px"><span class="grow">/DCIM/Camera/IMG_20261102_0912.jpg</span>14.2 MB</div>
+      <div class="row" style="font-size:12px"><span class="grow">/DCIM/Camera/IMG_20261030_1744.jpg</span>12.8 MB</div>
+    </div>
+    <div id="x-ana" class="tab"><button class="chip" onclick="tool('tmenu')">← Alat</button>
+      <div class="b">Per jenis file · total 61.3 GB</div>
+      <div style="font-size:13px">Video <span style="float:right">31.2 GB</span><div class="bar"><i style="width:51%"></i></div>
+      Foto & gambar <span style="float:right">18.4 GB</span><div class="bar"><i style="width:30%"></i></div>
+      Lainnya <span style="float:right">6.0 GB</span><div class="bar"><i style="width:10%"></i></div>
+      Audio <span style="float:right">3.1 GB</span><div class="bar"><i style="width:5%"></i></div>
+      Installer APK <span style="float:right">1.6 GB</span><div class="bar"><i style="width:3%"></i></div></div>
+      <div class="b">Folder terbesar</div>
+      <div class="row" style="font-size:13px"><span class="grow">/DCIM/Camera</span><b>24.0 GB</b><button class="chip">Lindungi</button></div>
+      <div class="row" style="font-size:13px"><span class="grow">/WhatsApp/Media</span><b>12.7 GB</b><button class="chip">Lindungi</button></div>
+    </div>
+    <div id="x-app" class="tab"><button class="chip" onclick="tool('tmenu')">← Alat</button>
+      <div class="row" style="flex-wrap:wrap;gap:5px"><button class="chip on">Ukuran</button><button class="chip">Nama</button><button class="chip">Terbaru</button><button class="chip">Lama tak dipakai</button></div>
+      <div class="card"><div class="row"><b class="grow">TikTok</b>3.7 GB</div><div class="s">v34.1 · dipasang 2 Mar 2025 · dibuka 11 Des 2026</div></div>
+      <div class="card"><div class="row"><b class="grow">Game Lama</b>3.2 GB</div><div class="s">v1.8 · dipasang 9 Jan 2024 · dibuka 10 Agu 2026</div></div>
+      <div class="card" style="font-size:13px">Ketuk app → 💾 Ekspor APK · 🧹 Hapus cache · ℹ️ Info · 🗑 Uninstall</div>
+    </div>
+    <div id="x-sch" class="tab"><button class="chip" onclick="tool('tmenu')">← Alat</button>
+      <div style="font-size:13px">Hapus file sampah otomatis saat HP dicas & baterai tidak lemah.</div>
+      <div class="row" style="gap:5px"><button class="chip">Mati</button><button class="chip">Harian</button><button class="chip">3 hari</button><button class="chip on">Mingguan</button></div>
+      <b>Aktif: tiap 7 hari</b>
+    </div>
+    <div id="x-exc" class="tab"><button class="chip" onclick="tool('tmenu')">← Alat</button>
+      <div class="s">Folder di sini tidak disentuh pembersih mana pun.</div>
+      <div class="row">🛡️ <span class="grow">/DCIM/Camera</span><button class="chip">Hapus</button></div>
+      <div class="row">🛡️ <span class="grow">/Documents/Skripsi</span><button class="chip">Hapus</button></div>
+    </div>
+  </div>
+  <div class="nav"><div><b>★</b>Turbo</div><div><b>⌂</b>Aplikasi</div><div><b>🗑</b>Sampah</div><div class="on"><b>⚙</b>Alat</div><div><b>☰</b>Riwayat</div></div>
+</div><div class="cap">Tab Alat baru (ala SD Maid, bisa diklik)</div></div>
+
+<!-- 0. Turbo -->
+<div>
+<div class="phone">
+  <div class="top">⚡ ZeroCache</div>
+  <div class="body">
+    <div class="card row" style="background:color-mix(in srgb,#f9a825 18%,transparent);gap:14px">
+      <div style="position:relative;width:72px;height:72px;flex:none;border-radius:50%;background:conic-gradient(#f9a825 0 62%,#f9a82533 62% 100%);display:flex;align-items:center;justify-content:center">
+        <div style="width:58px;height:58px;border-radius:50%;background:var(--card);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900" id="score">62</div></div>
+      <div style="font-size:12px;line-height:1.45"><div class="b" style="font-size:14px" id="hlabel">Mulai berat</div>
+        • Ruang kosong 14%. Usahakan di atas 20%.<br>• Cache & sampah 4.8 GB.<br>• 9 app tidak dibuka 30+ hari.</div>
+    </div>
+    <button onclick="boost()" style="background:#ff6d00;color:#fff;border-radius:28px;padding:14px">
+      <div style="font-size:21px;font-weight:900">🚀 FASTEST PHONE</div><div style="font-size:11px">Sampah · cache · paksa berhenti · batasi · animasi</div></button>
+    <div class="row" style="padding:2px"><div class="grow"><div style="font-weight:500">Mode agresif</div><div class="s">Batasi SEMUA app non-penting</div></div><div class="sw" onclick="this.classList.toggle('on')"></div></div>
+    <div class="card"><div class="b">🎞 Animasi kilat (sekarang <span id="an">1.0</span>x)</div>
+      <div class="s" style="margin:4px 0 8px">Buka/tutup app terasa 2x lebih cepat.</div>
+      <div class="row" style="gap:6px"><button class="chip" onclick="anim(this,'1.0')">Normal</button><button class="chip" onclick="anim(this,'0.5')">0.5x</button><button class="chip" onclick="anim(this,'0')">Mati</button></div></div>
+    <div class="b">💤 Tidak dibuka 30+ hari (9)</div>
+    <div class="row"><input type="checkbox" checked><div class="grow"><div>Game Lama</div><div class="s">124 hari tidak dibuka · 3.2 GB</div></div></div>
+    <div class="row"><input type="checkbox" checked><div class="grow"><div>Editor Video</div><div class="s">61 hari tidak dibuka · 1.1 GB</div></div></div>
+    <div class="row"><input type="checkbox"><div class="grow"><div>Kupon Belanja</div><div class="s">Belum pernah dibuka · 240 MB</div></div></div>
+    <button style="background:var(--err);color:#fff;align-self:flex-start">Uninstall 2 app</button>
+    <div class="b">📦 File besar (≥100 MB)</div>
+    <div class="row"><input type="checkbox"><div class="grow"><div>VID_20240812.mp4</div><div class="s">1.8 GB · /DCIM/Camera</div></div></div>
+    <div class="row"><input type="checkbox"><div class="grow"><div>backup_old.zip</div><div class="s">920 MB · /Download</div></div></div>
+  </div>
+  <div class="nav"><div class="on"><b>★</b>Turbo</div><div><b>⌂</b>Aplikasi</div><div><b>🗑</b>Sampah</div><div><b>⚙</b>Default</div><div><b>☰</b>Riwayat</div></div>
+</div><div class="cap">Tab Turbo baru (FASTEST PHONE & animasi bisa diklik)</div></div>
+
+<!-- 1. Onboarding -->
+<div>
+<div class="phone">
+  <div class="body" style="padding-top:22px">
+    <div style="font-size:30px;font-weight:800">⚡ ZeroCache</div>
+    <div class="s" style="font-size:14px">Pembersih cache satu tap. Gratis, tanpa iklan, open source.</div>
+    <div class="card" style="background:var(--pric)"><div class="b">🔒 Privasi 100% offline</div>
+      <div style="font-size:13px;margin-top:4px">ZeroCache tidak punya izin INTERNET. Android memblokir semua koneksi jaringannya, jadi tidak ada data, iklan, atau pelacak yang bisa keluar dari HP-mu.</div></div>
+    <div class="card"><div class="row"><span class="b grow">1. Akses penggunaan</span><span>✅ Aktif</span></div>
+      <div style="font-size:13px;margin-top:4px">Untuk membaca ukuran cache & data tiap aplikasi.</div></div>
+    <div class="card"><div class="row"><span class="b grow">2. Layanan Aksesibilitas</span><span>⚠️ Belum</span></div>
+      <div style="font-size:13px;margin:4px 0 8px">Untuk menekan tombol "Hapus cache" dan "Paksa berhenti" otomatis.</div>
+      <button class="tonal">Berikan izin</button></div>
+    <div class="card"><div class="row"><span class="b grow">3. Akses semua file (opsional)</span><span>⚠️ Belum</span></div>
+      <div style="font-size:13px;margin:4px 0 8px">Untuk memindai .cache, .tmp, .log, .exo, folder kosong.</div>
+      <button class="tonal">Berikan izin</button></div>
+    <button style="background:var(--pri);color:#fff;padding:12px">Lanjut (izin bisa diberikan nanti)</button>
+  </div>
+</div><div class="cap">Onboarding</div></div>
+
+<!-- 2. Layar utama interaktif -->
+<div>
+<div class="phone" id="main">
+  <div class="top">⚡ ZeroCache</div>
+  <div class="body">
+    <div class="tab on" id="t-apps">
+      <div class="card">
+        <div class="row"><span class="b grow">Penyimpanan internal</span><span style="font-size:13px">97.4 GB / 128 GB</span></div>
+        <div class="bar"><i style="width:76%"></i></div>
+        <div style="font-size:13px;color:var(--pri)">Kosong 30.6 GB · Bisa dibersihkan ±4.8 GB</div>
+      </div>
+      <button class="harsh" onclick="startClean()">⚡ HARSH CLEAN ALL</button>
+      <div class="row" style="padding:4px 2px"><div class="grow"><div style="font-weight:500">Paksa berhenti dulu</div><div class="s">Supaya app tidak langsung menulis ulang cache</div></div><div class="sw" onclick="this.classList.toggle('on')"></div></div>
+      <div class="row" style="flex-wrap:wrap;gap:5px">
+        <button class="chip on">User</button><button class="chip">+ Sistem</button>
+        <span style="width:6px"></span>
+        <button class="chip on">Cache</button><button class="chip">Data</button><button class="chip">Total</button>
+      </div>
+      <div id="apps"></div>
+    </div>
+    <div class="tab" id="t-junk">
+      <div class="b">Deep File & Residual Junk Scanner</div>
+      <div class="s">Foto, video, dan dokumen tidak disentuh.</div>
+      <div class="row"><button class="tonal">Pindai</button><button style="background:var(--err);color:#fff">Hapus 312 item (1.3 GB)</button></div>
+      <div class="card" style="font-size:13px;line-height:1.7">Folder .cache: 41 · 820 MB<br>Cache media (.exo): 96 · 402 MB<br>Thumbnail: 1 · 61 MB<br>File log: 128 · 9.4 MB<br>File .tmp: 22 · 3.1 MB<br>Folder kosong: 24 · 0 B</div>
+      <div class="s">/Movies/.exo/a81f2c.exo · 38 MB</div>
+      <div class="s">/DCIM/.thumbnails · 61 MB</div>
+      <div class="s">/Download/.cache · 214 MB</div>
+    </div>
+    <div class="tab" id="t-def">
+      <div style="font-size:13px">Reset default: buka Info Aplikasi → "Buka secara default" → Hapus default.</div>
+      <button class="tonal">Buka pengaturan Aplikasi default</button>
+      <div class="card row"><div class="grow"><div class="b">Browser</div><div class="s">Chrome</div></div><button class="out">Reset</button></div>
+      <div class="card row"><div class="grow"><div class="b">Launcher</div><div class="s">System Launcher</div></div><button class="out">Reset</button></div>
+      <div class="card row"><div class="grow"><div class="b">SMS</div><div class="s">Pesan</div></div><button class="out">Reset</button></div>
+      <div class="card row"><div class="grow"><div class="b">PDF</div><div class="s">Belum ada default (selalu tanya)</div></div></div>
+    </div>
+    <div class="tab" id="t-his">
+      <div class="s">Total dibersihkan</div><div style="font-size:28px;font-weight:700" id="total">6.2 GB</div>
+      <div id="hist">
+        <div class="card row"><div class="grow"><div style="font-weight:500">10 Des 2026 21.14</div><div class="s">58 app · 290 file</div></div><b style="color:var(--pri)">3.9 GB</b></div>
+        <div class="card row" style="margin-top:8px"><div class="grow"><div style="font-weight:500">7 Des 2026 08.02</div><div class="s">44 app · 112 file</div></div><b style="color:var(--pri)">2.3 GB</b></div>
+      </div>
+    </div>
+  </div>
+  <div class="nav">
+    <div class="on" data-t="t-apps"><b>⌂</b>Aplikasi</div>
+    <div data-t="t-junk"><b>🗑</b>Sampah</div>
+    <div data-t="t-def"><b>⚙</b>Alat</div>
+    <div data-t="t-his"><b>☰</b>Riwayat</div>
+  </div>
+  <div class="scrim" id="dlg" style="display:none"><div class="dlg">
+    <h3 id="stage">Membersihkan cache aplikasi</h3>
+    <div class="bar"><i id="pbar" style="width:0"></i></div>
+    <div style="font-size:14px" id="cur"></div>
+    <div style="font-size:14px;margin:6px 0" id="cnt"></div>
+    <div class="s" id="log" style="line-height:1.6"></div>
+    <div style="text-align:right;margin-top:12px"><button style="background:var(--err);color:#fff" onclick="stopped=true">STOP DARURAT</button></div>
+  </div></div>
+</div><div class="cap">Layar utama (bisa diklik: tab & HARSH CLEAN ALL)</div></div>
+
+<!-- 3. Saat service berjalan di atas Pengaturan -->
+<div>
+<div class="phone">
+  <div class="settings">
+    <div style="font-size:20px;margin-bottom:10px">← Penyimpanan & cache</div>
+    <div class="b">TikTok</div>
+    <div class="item">Ruang penyimpanan<br><span style="color:#666">2.1 GB</span></div>
+    <div class="item">Cache<br><span style="color:#666">1.24 GB</span></div>
+    <span class="btn">Hapus penyimpanan</span>&nbsp;
+    <span class="btn" style="outline-color:#ff9800">Hapus cache</span>
+    <div style="margin-top:14px;font-size:12px;color:#c25">▲ ditekan otomatis oleh ZeroCache</div>
+  </div>
+  <div class="overlay"><div class="grow">⚡ ZeroCache 3/58<br>TikTok</div><button style="background:#d32f2f;color:#fff;border-radius:4px">STOP</button></div>
+</div><div class="cap">Saat Harsh Clean berjalan (overlay STOP)</div></div>
+
+<script>
+const apps=[["TikTok",1240,2100,420],["Instagram",860,1400,310],["Shopee",612,980,250],["YouTube",540,320,180],["Chrome",410,760,260],["Spotify",385,2400,120],["Facebook",350,890,340],["Tokopedia",290,520,190],["Gojek",210,410,150],["Telegram",188,3100,90]];
+const fmt=m=>m>=1024?(m/1024).toFixed(1)+" GB":m+" MB";
+document.getElementById("apps").innerHTML=apps.map(a=>`<div class="card row" style="margin-bottom:8px"><div class="grow"><div style="font-weight:500">${a[0]}</div><div class="s">Cache ${fmt(a[1])} · Data ${fmt(a[2])} · Total ${fmt(a[1]+a[2]+a[3])}</div></div><b style="font-size:13px">${fmt(a[1])}</b><button class="out">Bersih</button></div>`).join("");
+document.querySelectorAll(".nav div").forEach(n=>n.onclick=()=>{
+  document.querySelectorAll(".nav div").forEach(x=>x.classList.remove("on"));n.classList.add("on");
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id===n.dataset.t));
+});
+let stopped=false;
+async function startClean(){
+  stopped=false;const d=document.getElementById("dlg");d.style.display="flex";
+  const log=[];let files=0;
+  document.getElementById("stage").textContent="Menghapus 312 item sampah";
+  for(let i=0;i<=312&&!stopped;i+=26){files=i;document.getElementById("cnt").textContent=`App dibersihkan: 0 · File terhapus: ${files}`;await new Promise(r=>setTimeout(r,60))}
+  log.unshift("🗑 "+files+" file sampah dihapus");
+  document.getElementById("stage").textContent="Membersihkan cache aplikasi";
+  let done=0;
+  for(let i=0;i<apps.length&&!stopped;i++){
+    document.getElementById("pbar").style.width=((i+1)/apps.length*100)+"%";
+    document.getElementById("cur").textContent=`Sedang: ${apps[i][0]} (${i+1}/${apps.length})`;
+    await new Promise(r=>setTimeout(r,450));
+    done++;log.unshift("✓ "+apps[i][0]);
+    document.getElementById("cnt").textContent=`App dibersihkan: ${done} · File terhapus: ${files}`;
+    document.getElementById("log").innerHTML=log.slice(0,5).join("<br>");
+  }
+  if(stopped)log.unshift("⛔ Stop darurat ditekan");
+  d.style.display="none";
+  const freed=apps.slice(0,done).reduce((s,a)=>s+a[1],0)+1330;
+  alert(`Selesai ✨\nRuang dibebaskan: ${fmt(freed)}\nAplikasi dibersihkan: ${done}\nFile sampah dihapus: ${files}`);
+}
+function anim(b,v){b.parentNode.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));b.classList.add('on');document.getElementById('an').textContent=v}
+async function boost(){const sc=document.getElementById('score');for(let v=62;v<=94;v++){sc.textContent=v;sc.parentNode.style.background=`conic-gradient(${v>=80?'#2e7d32':'#f9a825'} 0 ${v}%,#8883 ${v}% 100%)`;await new Promise(r=>setTimeout(r,45))}
+document.getElementById('hlabel').textContent='HP sehat & ringan';document.getElementById('an').textContent='0.5'}
+function tool(id){document.querySelectorAll('#tmenu,[id^="x-dup"],[id^="x-cmp"],[id^="x-ana"],[id^="x-app"],[id^="x-sch"],[id^="x-exc"]').forEach(e=>e.classList.toggle('on',e.id===id))}
+</script>
+</body>
+</html>
