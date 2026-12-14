@@ -36,6 +36,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,7 +48,6 @@ import id.zerocache.UiState
 import id.zerocache.data.AppDetail
 import id.zerocache.data.AppTools
 import id.zerocache.data.Deduplicator
-import id.zerocache.data.DuplicateGroup
 import id.zerocache.data.Exclusions
 import id.zerocache.data.ImageCompressor
 import id.zerocache.data.StorageAnalysis
@@ -120,66 +121,162 @@ private fun NeedFiles(perms: Permissions): Boolean {
 
 // ---------------- Duplikat ----------------
 
+private enum class KeepRule(val label: String) { OLDEST("Tertua"), ORIGINAL("Folder asli"), NEWEST("Terbaru") }
+
+/** Folder yang biasanya berisi salinan (unduhan, kiriman chat, backup) dan bukan lokasi asli. */
+private val COPY_HINTS = listOf("/download", "/whatsapp", "/telegram", "/android/media", "/backup", "/sent", "/copy", "(1)", "/pictures/screenshots")
+
+private fun originalScore(f: java.io.File): Int {
+    val p = f.absolutePath.lowercase()
+    var score = COPY_HINTS.count { p.contains(it) } * 10
+    if (p.contains("/dcim/camera")) score -= 20
+    return score * 1000 + p.count { it == '/' } * 10 + p.length / 20
+}
+
+private fun pickKeep(files: List<java.io.File>, rule: KeepRule): java.io.File = when (rule) {
+    KeepRule.OLDEST -> files.minBy { it.lastModified() }
+    KeepRule.NEWEST -> files.maxBy { it.lastModified() }
+    KeepRule.ORIGINAL -> files.minBy { originalScore(it) }
+}
+
+private fun isMedia(f: java.io.File) = f.extension.lowercase() in Deduplicator.MEDIA_EXT
+private fun isVideo(f: java.io.File) = f.extension.lowercase() in setOf("mp4", "mov", "3gp", "mkv", "webm")
+
+/** Satu kelompok kembar di UI: file mana yang disimpan bisa diganti, dan kelompok bisa tidak dicentang. */
+private class DupUi(val files: List<java.io.File>, keep: java.io.File, checked: Boolean) {
+    var keep by mutableStateOf(keep)
+    var checked by mutableStateOf(checked)
+    val size = files.first().length()
+    val toDelete get() = files.filter { it != keep }
+}
+
+@Composable
+private fun Thumb(f: java.io.File, modifier: Modifier = Modifier) {
+    val bmp by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, f) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val size = android.util.Size(192, 192)
+                val b = if (isVideo(f)) android.media.ThumbnailUtils.createVideoThumbnail(f, size, null)
+                else android.media.ThumbnailUtils.createImageThumbnail(f, size, null)
+                b.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    androidx.compose.foundation.layout.Box(
+        modifier.size(64.dp).androidx_clip(),
+        contentAlignment = Alignment.Center,
+    ) {
+        val b = bmp
+        if (b != null) androidx.compose.foundation.Image(b, null, Modifier.size(64.dp),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        else Text(if (isMedia(f)) "🖼️" else "📄")
+        if (isVideo(f)) Text("▶", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
+    }
+}
+
+private fun Modifier.androidx_clip() = this.then(
+    Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+)
+
 @Composable
 private fun DedupeTool(vm: MainViewModel, perms: Permissions) {
     if (NeedFiles(perms)) return
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var mediaOnly by remember { mutableStateOf(false) }
+    var mediaOnly by remember { mutableStateOf(true) }
+    var rule by remember { mutableStateOf(KeepRule.ORIGINAL) }
     var status by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }
-    var groups by remember { mutableStateOf<List<DuplicateGroup>>(emptyList()) }
+    var groups by remember { mutableStateOf<List<DupUi>>(emptyList()) }
     var confirm by remember { mutableStateOf(false) }
-    val wasted = groups.sumOf { it.wastedBytes }
-    val dupCount = groups.sumOf { it.duplicates.size }
+    val chosen = groups.filter { it.checked }
+    val delFiles = chosen.flatMap { it.toDelete }
+    val wasted = chosen.sumOf { it.size * it.toDelete.size }
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Text("Dicek 4 lapis: ukuran → hash awal → SHA-256 penuh → byte-per-byte. File yang mirip tapi beda 1 byte pun tidak dianggap duplikat. File tertua disimpan.",
-                style = MaterialTheme.typography.bodySmall)
+            Text("Hanya file yang identik byte-per-byte. Di tiap kelompok, file bertanda ✔ DISIMPAN, yang ✖ DIHAPUS. " +
+                "Ketuk file mana pun untuk memilihnya sebagai yang disimpan.", style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = !mediaOnly, onClick = { mediaOnly = false }, label = { Text("Semua file") })
                 FilterChip(selected = mediaOnly, onClick = { mediaOnly = true }, label = { Text("Foto & video") })
+                FilterChip(selected = !mediaOnly, onClick = { mediaOnly = false }, label = { Text("Semua file") })
             }
+            Text("Simpan otomatis yang:", fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                KeepRule.entries.forEach { r ->
+                    FilterChip(selected = rule == r, onClick = {
+                        rule = r; groups.forEach { it.keep = pickKeep(it.files, r) }
+                    }, label = { Text(r.label) })
+                }
+            }
+            if (rule == KeepRule.ORIGINAL) Text("Folder asli = DCIM/Camera dulu; salinan di Download, WhatsApp, Telegram, backup yang dihapus.",
+                style = MaterialTheme.typography.labelSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(enabled = !scanning, onClick = {
                     scanning = true; groups = emptyList()
                     scope.launch {
-                        groups = Deduplicator(Exclusions(ctx)).scan(mediaOnly) { status = it }
+                        val found = Deduplicator(Exclusions(ctx)).scan(mediaOnly) { status = it }
+                        // Foto & video dicentang otomatis; file program/backup harus dicentang sendiri.
+                        groups = found.map { g ->
+                            val files = listOf(g.keep) + g.duplicates
+                            DupUi(files, pickKeep(files, rule), checked = files.all { isMedia(it) })
+                        }
                         status = "${groups.size} kelompok kembar"; scanning = false
                     }
                 }) { Text(if (scanning) "Memindai…" else "Cari duplikat") }
-                if (dupCount > 0) Button(onClick = { confirm = true },
+                if (delFiles.isNotEmpty()) Button(onClick = { confirm = true },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
-                    Text("Hapus $dupCount (${wasted.toReadableSize()})")
+                    Text("Hapus ${delFiles.size} (${wasted.toReadableSize()})")
                 }
             }
             Text(status, style = MaterialTheme.typography.labelMedium)
+            if (groups.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = { groups.forEach { it.checked = true } }) { Text("Centang semua") }
+                TextButton(onClick = { groups.forEach { it.checked = false } }) { Text("Kosongkan") }
+                TextButton(onClick = { groups.forEach { it.checked = it.files.all(::isMedia) } }) { Text("Media saja") }
+            }
         }
-        items(groups.take(200), key = { it.keep.absolutePath }) { g ->
+        items(groups.take(300), key = { it.files.first().absolutePath }) { g ->
             Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("✔ ${g.keep.absolutePath.short()}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    g.duplicates.forEach {
-                        Text("✖ ${it.absolutePath.short()}", style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = g.checked, onCheckedChange = { g.checked = it })
+                        Text("${g.size.toReadableSize()} × ${g.files.size}" + if (!g.files.all(::isMedia)) " · file program/backup, cek dulu" else "",
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
-                    Text("${g.keep.length().toReadableSize()} × ${g.duplicates.size + 1}", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary)
+                    g.files.forEach { f ->
+                        val keep = f == g.keep
+                        Row(Modifier.fillMaxWidth().clickable { g.keep = f }, verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Thumb(f)
+                            Column(Modifier.weight(1f)) {
+                                Text(if (keep) "✔ DISIMPAN" else if (g.checked) "✖ DIHAPUS" else "– dibiarkan",
+                                    fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium,
+                                    color = if (keep) MaterialTheme.colorScheme.primary else if (g.checked) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(f.parentFile?.absolutePath?.short() ?: "/", style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = if (keep) FontWeight.Bold else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(f.name + " · " + DateFormat.getDateInstance(DateFormat.SHORT).format(Date(f.lastModified())),
+                                    style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
                 }
             }
         }
+        if (groups.size > 300) item { Text("Menampilkan 300 dari ${groups.size} kelompok. Kelompok lain tetap ikut dihapus sesuai centang dan aturan.",
+            style = MaterialTheme.typography.labelSmall) }
     }
 
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
-        title = { Text("Hapus $dupCount duplikat?") },
-        text = { Text("Semua file ini identik byte-per-byte dengan file yang disimpan. Tidak bisa dibatalkan.") },
+        title = { Text("Hapus ${delFiles.size} salinan?") },
+        text = { Text("Dari ${chosen.size} kelompok yang dicentang, file ✔ disimpan dan salinan ✖ dihapus (${wasted.toReadableSize()}). Tidak bisa dibatalkan.") },
         confirmButton = {
             Button(onClick = {
                 confirm = false
                 scope.launch {
-                    val targets = groups.flatMap { it.duplicates }
+                    val targets = delFiles
                     val (n, bytes) = withContext(Dispatchers.IO) {
                         var n = 0; var b = 0L
                         targets.forEach { f -> val len = f.length(); if (f.delete()) { n++; b += len } }
@@ -187,7 +284,7 @@ private fun DedupeTool(vm: MainViewModel, perms: Permissions) {
                     }
                     MediaScannerConnection.scanFile(ctx, targets.map { it.absolutePath }.toTypedArray(), null, null)
                     vm.record(bytes, n)
-                    groups = emptyList(); status = "$n duplikat dihapus (${bytes.toReadableSize()})"
+                    groups = groups.filter { !it.checked }; status = "$n salinan dihapus (${bytes.toReadableSize()})"
                 }
             }) { Text("Hapus") }
         },
