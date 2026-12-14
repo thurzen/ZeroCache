@@ -1,7 +1,8 @@
 # ⚡ ZeroCache
 
-Pembersih cache satu tap untuk Android 11 sampai 15+. Gratis, tanpa iklan, open source (MIT), **100% offline**:
-APK tidak meminta izin `INTERNET` / `ACCESS_NETWORK_STATE`, jadi Android memblokir semua koneksi jaringannya.
+Pembersih cache satu tap untuk Android 11 sampai 15+. Gratis, tanpa iklan, open source (MIT), **berjalan offline**:
+semua fitur jalan tanpa internet, tanpa analitik atau pelacak. Izin `INTERNET` hanya dipakai `data/Updater.kt`,
+dan hanya saat kamu menekan **Cek update** (ambil info rilis GitHub + download APK). Tidak ada koneksi di latar belakang.
 
 ## Fitur
 - **Turbo**: skor kesehatan HP, tombol FASTEST PHONE, animasi kilat, app jarang dipakai, file besar.
@@ -15,7 +16,7 @@ APK tidak meminta izin `INTERNET` / `ACCESS_NETWORK_STATE`, jadi Android memblok
 ## Struktur
 ```
 app/src/main/
-├── AndroidManifest.xml                 izin: usage stats, query packages, all-files. TANPA internet
+├── AndroidManifest.xml                 izin: usage stats, query packages, all-files, internet khusus Cek update
 ├── res/xml/harsh_cleaner_accessibility.xml
 └── java/id/zerocache/
     ├── MainActivity.kt                 onboarding ↔ layar utama, cek ulang izin tiap onResume
@@ -45,7 +46,7 @@ app/src/main/
 4. Sebelum dibagikan ke publik, buat keystore sendiri (**Build → Generate Signed Bundle / APK**), lalu ganti
    `signingConfig = signingConfigs.getByName("debug")` di `app/build.gradle.kts`.
 
-Cek bahwa APK tanpa izin internet:
+Cek izin APK (INTERNET hanya untuk Cek update, ACCESS_NETWORK_STATE tidak ada):
 ```
 aapt dump permissions app/build/outputs/apk/release/app-release.apk
 ```

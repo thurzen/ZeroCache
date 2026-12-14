@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">ZeroCache</string>
-    <string name="a11y_description">ZeroCache memakai layanan ini hanya untuk membuka Info Aplikasi dan menekan tombol \"Hapus cache\" serta \"Paksa berhenti\" atas perintahmu. ZeroCache tidak punya izin internet, jadi tidak ada data yang bisa dikirim keluar dari HP.</string>
+    <string name="a11y_description">ZeroCache memakai layanan ini hanya untuk membuka Info Aplikasi dan menekan tombol \"Hapus cache\" serta \"Paksa berhenti\" atas perintahmu. ZeroCache tidak mengirim data apa pun dari HP; internet hanya dipakai saat kamu menekan Cek update.</string>
 </resources>

@@ -11,8 +11,8 @@ android {
         applicationId = "id.zerocache"
         minSdk = 30          // Android 11+
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
     }
 
     buildTypes {

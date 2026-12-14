@@ -50,6 +50,8 @@ import id.zerocache.data.AppTools
 import id.zerocache.data.Deduplicator
 import id.zerocache.data.Exclusions
 import id.zerocache.data.ImageCompressor
+import id.zerocache.data.Release
+import id.zerocache.data.Updater
 import id.zerocache.data.StorageAnalysis
 import id.zerocache.data.StorageAnalyzer
 import id.zerocache.data.toReadableSize
@@ -532,7 +534,7 @@ private fun ScheduleTool(perms: Permissions) {
     val ctx = LocalContext.current
     var days by remember { mutableIntStateOf(AutoCleanWorker.currentDays(ctx)) }
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Hapus file sampah otomatis saat HP sedang dicas & baterai tidak lemah. Tanpa internet, tanpa notifikasi iklan.")
+        Text("Hapus file sampah otomatis saat HP sedang dicas & baterai tidak lemah. Tanpa internet, tanpa iklan.")
         Text("Hapus cache aplikasi tetap manual, karena Aksesibilitas butuh layar menyala. Isi tempat sampah tidak ikut dikosongkan otomatis.",
             style = MaterialTheme.typography.bodySmall)
         if (!perms.files) Text("⚠️ Butuh izin \"Akses kelola semua file\" supaya jadwal bisa bekerja.", color = MaterialTheme.colorScheme.error)
@@ -582,33 +584,115 @@ private fun ExcludeTool() {
 
 private const val REPO_URL = "https://github.com/thurzen/ZeroCache"
 
+private sealed interface UpdState {
+    data object Idle : UpdState
+    data object Checking : UpdState
+    data class Latest(val version: String) : UpdState
+    data class Available(val release: Release) : UpdState
+    data class Downloading(val release: Release, val progress: Float) : UpdState
+    data class Ready(val file: java.io.File) : UpdState
+    data class Failed(val reason: String) : UpdState
+}
+
 @Composable
 private fun InfoTool() {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val version = remember {
-        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "0"
     }
+    var state by remember { mutableStateOf<UpdState>(UpdState.Idle) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun open(url: String) {
         runCatching {
             ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.onFailure { android.widget.Toast.makeText(ctx, "Tidak ada browser terpasang", android.widget.Toast.LENGTH_SHORT).show() }
+        }
     }
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("⚡ ZeroCache", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                Text("Versi $version", style = MaterialTheme.typography.bodyMedium)
-                Text("Gratis · open source (MIT) · 100% offline", style = MaterialTheme.typography.bodySmall)
+    fun install(f: java.io.File) {
+        if (!Updater.canInstall(ctx)) {
+            vmToast(ctx, "Izinkan \"Pasang aplikasi tak dikenal\" untuk ZeroCache, lalu tekan Pasang lagi")
+            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                android.net.Uri.parse("package:${ctx.packageName}")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        Updater.install(ctx, f)
+    }
+    fun download(r: Release) {
+        state = UpdState.Downloading(r, 0f)
+        job = scope.launch {
+            state = try {
+                val f = Updater.download(ctx, r) { p -> state = UpdState.Downloading(r, p) }
+                install(f); UpdState.Ready(f)
+            } catch (e: kotlinx.coroutines.CancellationException) { UpdState.Available(r) }
+            catch (e: Exception) { UpdState.Failed(e.message ?: "Download gagal") }
+        }
+    }
+
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("⚡ ZeroCache", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                    Text("Versi $version", style = MaterialTheme.typography.bodyMedium)
+                    Text("Gratis · open source (MIT) · berjalan offline", style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
-        Button(onClick = { open("$REPO_URL/releases/latest") }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-            Text("🔄 Cek update", fontWeight = FontWeight.Bold)
+        item {
+            when (val st = state) {
+                UpdState.Idle, is UpdState.Latest, is UpdState.Failed -> Button(
+                    onClick = {
+                        state = UpdState.Checking
+                        scope.launch {
+                            state = try {
+                                val r = Updater.latest()
+                                if (Updater.isNewer(r.version, version)) UpdState.Available(r) else UpdState.Latest(r.version)
+                            } catch (e: Exception) { UpdState.Failed("Tidak bisa terhubung. Cek koneksi internet.") }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                ) { Text("🔄 Cek update", fontWeight = FontWeight.Bold) }
+                UpdState.Checking -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(Modifier.size(22.dp)); Text("Mengecek versi terbaru…")
+                }
+                is UpdState.Available -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Versi ${st.release.version} tersedia (${st.release.apkBytes.toReadableSize()})",
+                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    if (st.release.notes.isNotBlank()) Text(st.release.notes, style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = { download(st.release) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                        Text("⬇️ Download & pasang", fontWeight = FontWeight.Bold)
+                    }
+                }
+                is UpdState.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Mendownload ${st.release.version}… ${(st.progress * 100).toInt()}%")
+                    LinearProgressIndicator(progress = { st.progress }, Modifier.fillMaxWidth().height(8.dp))
+                    OutlinedButton(onClick = { job?.cancel() }) { Text("Batal") }
+                }
+                is UpdState.Ready -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Download selesai. Tekan \"Update\" di jendela penginstal.", fontWeight = FontWeight.Bold)
+                    Button(onClick = { install(st.file) }, modifier = Modifier.fillMaxWidth()) { Text("📦 Pasang") }
+                }
+            }
+            when (val st = state) {
+                is UpdState.Latest -> Text("✅ Sudah versi terbaru ($version).", color = MaterialTheme.colorScheme.primary)
+                is UpdState.Failed -> Text("⚠️ ${st.reason}", color = MaterialTheme.colorScheme.error)
+                else -> {}
+            }
         }
-        Text("ZeroCache tidak punya izin internet, jadi tidak bisa mengecek update sendiri di latar belakang. " +
-            "Tombol ini membuka halaman rilis terbaru di browser: kalau versinya lebih baru dari $version, download ZeroCache.apk lalu pasang.",
-            style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = { open(REPO_URL) }, modifier = Modifier.fillMaxWidth()) { Text("📂 Kode sumber di GitHub") }
-        OutlinedButton(onClick = { open("$REPO_URL/issues") }, modifier = Modifier.fillMaxWidth()) { Text("🐞 Laporkan masalah") }
+        item {
+            Text("Semua fitur ZeroCache berjalan tanpa internet. Internet hanya dipakai saat kamu menekan Cek update: " +
+                "mengambil info versi dari GitHub dan mendownload APK-nya. Tidak ada pengecekan di latar belakang, tidak ada data HP yang dikirim.",
+                style = MaterialTheme.typography.bodySmall)
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { open(REPO_URL) }, modifier = Modifier.fillMaxWidth()) { Text("📂 Kode sumber di GitHub") }
+                OutlinedButton(onClick = { open("$REPO_URL/issues") }, modifier = Modifier.fillMaxWidth()) { Text("🐞 Laporkan masalah") }
+            }
+        }
     }
 }
+
+private fun vmToast(ctx: android.content.Context, msg: String) =
+    android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()

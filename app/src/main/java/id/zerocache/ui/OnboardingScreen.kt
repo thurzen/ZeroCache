@@ -42,8 +42,8 @@ fun OnboardingScreen(perms: Permissions, onDone: () -> Unit) {
                     Text("🔒 Privasi 100% offline", fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "ZeroCache tidak punya izin INTERNET. Android sendiri memblokir semua koneksi jaringan dari aplikasi ini, " +
-                            "jadi tidak ada data, iklan, atau pelacak yang bisa keluar dari HP-mu. Cek sendiri di Info Aplikasi → Izin.",
+                        "Semua pembersihan berjalan di HP tanpa internet. Tidak ada iklan, analitik, atau pelacak. " +
+                            "Internet hanya dipakai saat kamu menekan \"Cek update\" di Alat → Info, untuk mengambil versi terbaru dari GitHub.",
                     )
                 }
             }
