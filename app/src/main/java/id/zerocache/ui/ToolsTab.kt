@@ -68,6 +68,7 @@ private enum class Tool(val title: String, val desc: String) {
     SCHEDULE("⏰ Jadwal otomatis", "Hapus sampah sendiri saat dicas"),
     EXCLUDE("🛡️ Pengecualian", "Folder yang tidak boleh disentuh"),
     DEFAULTS("⭐ Aplikasi default", "Lihat & reset default"),
+    INFO("ℹ️ Info & cek update", "Versi aplikasi, update, kode sumber"),
 }
 
 private val ROOT get() = Environment.getExternalStorageDirectory().absolutePath
@@ -104,6 +105,7 @@ fun ToolsTab(ui: UiState, vm: MainViewModel, perms: Permissions) {
             Tool.SCHEDULE -> ScheduleTool(perms)
             Tool.EXCLUDE -> ExcludeTool()
             Tool.DEFAULTS -> DefaultAppsTab(perms.tick)
+            Tool.INFO -> InfoTool()
         }
     }
 }
@@ -573,5 +575,40 @@ private fun ExcludeTool() {
                 TextButton(onClick = { ex.remove(p); list = ex.all() }) { Text("Hapus") }
             }
         }
+    }
+}
+
+// ---------------- Info & update ----------------
+
+private const val REPO_URL = "https://github.com/thurzen/ZeroCache"
+
+@Composable
+private fun InfoTool() {
+    val ctx = LocalContext.current
+    val version = remember {
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
+    }
+    fun open(url: String) {
+        runCatching {
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { android.widget.Toast.makeText(ctx, "Tidak ada browser terpasang", android.widget.Toast.LENGTH_SHORT).show() }
+    }
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("⚡ ZeroCache", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                Text("Versi $version", style = MaterialTheme.typography.bodyMedium)
+                Text("Gratis · open source (MIT) · 100% offline", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Button(onClick = { open("$REPO_URL/releases/latest") }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            Text("🔄 Cek update", fontWeight = FontWeight.Bold)
+        }
+        Text("ZeroCache tidak punya izin internet, jadi tidak bisa mengecek update sendiri di latar belakang. " +
+            "Tombol ini membuka halaman rilis terbaru di browser: kalau versinya lebih baru dari $version, download ZeroCache.apk lalu pasang.",
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { open(REPO_URL) }, modifier = Modifier.fillMaxWidth()) { Text("📂 Kode sumber di GitHub") }
+        OutlinedButton(onClick = { open("$REPO_URL/issues") }, modifier = Modifier.fillMaxWidth()) { Text("🐞 Laporkan masalah") }
     }
 }
